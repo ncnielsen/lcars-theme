@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="LCARS logo" width="160" align="right">
+
 # LCARS desktop theme for Ubuntu 26.04
 
 A Star Trek–style LCARS theme for the GNOME desktop on Ubuntu 26.04. **Super+R** opens a
