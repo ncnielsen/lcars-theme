@@ -8,7 +8,7 @@ full-screen LCARS menu laid out like the bridge stations: Command, Helm, Tactica
 ## Install
 
 ```bash
-git clone <this repo> lcars-theme
+git clone https://github.com/ncnielsen/lcars-theme.git
 cd lcars-theme
 ./install.sh
 ```
