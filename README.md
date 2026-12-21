@@ -5,7 +5,7 @@
 A Star Trek–style LCARS theme for the GNOME desktop on Ubuntu 26.04. **Super+R** opens a
 full-screen LCARS menu laid out like the bridge stations: Command, Helm, Tactical and Operations.
 
-![The LCARS menu, opened with Super+R](docs/menu.png)
+![The LCARS menu (Super+R) with the Command station open](docs/menu.png)
 
 ## Install
 
@@ -63,6 +63,12 @@ everything except the shields to normal.
 The desktop can only show one wallpaper and accent colour at a time, so the most important
 active state decides them: Red Alert, then Yellow Alert, Cloak, Warp 9, Ship's Night, and
 otherwise the green LCARS deep-space look.
+
+| Normal (deep space) | Red Alert |
+|---|---|
+| ![Normal LCARS wallpaper](docs/wall-deep-space.jpg) | ![Red Alert wallpaper](docs/wall-red-alert.jpg) |
+| **Warp 9** | **Ship's Night** |
+| ![Warp 9 wallpaper](docs/wall-warp.jpg) | ![Ship's Night wallpaper](docs/wall-night.jpg) |
 
 **Command:** *Captain's Log* asks for a line of text and appends it with the stardate to
 `~/captains-log.md`. *Self-Destruct* starts a 10-second countdown that **powers the computer off**.
