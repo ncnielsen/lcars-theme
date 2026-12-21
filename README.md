@@ -116,15 +116,19 @@ put files with the same names (`red-alert`, `warp`, `impulse`, `all-stop`, `decl
 ## What the installer sets up
 
 - `~/.local/bin`: `lcars`, `lcars-menu`, `lcars-stardate`, `red-alert`, `warp`, `hail`
-- `~/.local/share/lcars`: wallpaper generators and sounds
-- `~/Pictures/Wallpapers/lcars-*.png`: six wallpapers, redrawn hourly with the current stardate
-  (`lcars-stardate.timer`)
+- `~/.local/share/lcars`: the menu, wallpaper generators and sounds
+- `~/Pictures/Wallpapers/lcars-*.png`: six wallpapers at your screen size, redrawn hourly with the
+  current stardate (`lcars-stardate.timer`). The starfield behind the text is drawn once and kept
+  in `~/.cache/lcars`, so the hourly update takes a few seconds.
 - Antonio font, Papirus-Dark icons, Adwaita-dark, orange accent, Antonio title bars,
   24-hour clock, no hot corners, battery percentage
 - Ubuntu Dock at the bottom, translucent black, intellihide; desktop icons without Home
 - Blur my Shell extension (bundled) with its settings
 - Ptyxis terminal: LCARS palette, 88 % opacity
 - Super+R → `lcars-menu`. Other custom shortcuts are kept; one that used Super+R loses that key.
+  The menu stays running in the background (about 60 MB of memory) so it opens at once; it starts
+  with your session (`~/.config/autostart/lcars-menu.desktop`) or on the first Super+R
+  (`~/.local/share/dbus-1/services/local.lcars.Menu.service`).
 
 ## Uninstall
 

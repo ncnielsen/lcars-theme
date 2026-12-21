@@ -185,6 +185,21 @@ subprocess.run(["gsettings", "set", S, "custom-keybindings", str(paths)], check=
 EOF
 ok "Super+R → lcars-menu"
 
+# The menu keeps running in the background so Super+R opens it at once. D-Bus starts it on
+# the first press if needed, and it starts with the session so even that press is quick.
+MENU_EXEC="/usr/bin/python3 -I $L/lcars_menu.py --gapplication-service"
+mkdir -p "$SHARE/dbus-1/services" "$HOME/.config/autostart"
+printf '[D-BUS Service]\nName=local.lcars.Menu\nExec=%s\n' "$MENU_EXEC" > "$SHARE/dbus-1/services/local.lcars.Menu.service"
+printf '[Desktop Entry]\nType=Application\nName=LCARS menu\nExec=%s\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n' \
+  "$MENU_EXEC" > "$HOME/.config/autostart/lcars-menu.desktop"
+gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+  --method org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+# stop a menu that is still running from an earlier install, so the next Super+R gets this version
+gdbus call --session --dest local.lcars.Menu --object-path /local/lcars/Menu \
+  --method org.freedesktop.Application.ActivateAction quit '[]' '{}' >/dev/null 2>&1 || true
+pkill -f "$L/lcars_menu.py" 2>/dev/null || true
+ok "Menu service installed (runs in the background, about 60 MB of memory)"
+
 step "Standing down all stations (condition green)"
 "$BIN/lcars" stand-down >/dev/null
 [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lcars/sound" ]] || "$BIN/lcars" sound on >/dev/null

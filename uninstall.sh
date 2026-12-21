@@ -21,10 +21,13 @@ if mine in paths:
 subprocess.run(["dconf", "reset", "-f", mine])
 EOF
 
+gdbus call --session --dest local.lcars.Menu --object-path /local/lcars/Menu \
+  --method org.freedesktop.Application.ActivateAction quit '[]' '{}' >/dev/null 2>&1
+rm -f "$HOME/.local/share/dbus-1/services/local.lcars.Menu.service" "$HOME/.config/autostart/lcars-menu.desktop"
 systemctl --user disable --now lcars-stardate.timer 2>/dev/null
 rm -f "$HOME/.config/systemd/user/lcars-stardate."{service,timer}; systemctl --user daemon-reload
 rm -f "$BIN"/{lcars,lcars-menu,lcars-stardate,red-alert,warp,hail}
-rm -rf "$HOME/.local/share/lcars" "${XDG_STATE_HOME:-$HOME/.local/state}/lcars" "${XDG_CONFIG_HOME:-$HOME/.config}/lcars"
+rm -rf "$HOME/.local/share/lcars" "${XDG_CACHE_HOME:-$HOME/.cache}/lcars" "${XDG_STATE_HOME:-$HOME/.local/state}/lcars" "${XDG_CONFIG_HOME:-$HOME/.config}/lcars"
 rm -f "$HOME/Pictures/Wallpapers"/lcars-*.png
 for k in picture-uri picture-uri-dark; do gsettings reset org.gnome.desktop.background $k; done
 gsettings reset org.gnome.desktop.screensaver picture-uri
