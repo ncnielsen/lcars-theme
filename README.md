@@ -108,12 +108,19 @@ put files with the same names (`red-alert`, `warp`, `impulse`, `all-stop`, `decl
 
 ## Uninstall
 
-`./uninstall.sh` returns to Condition Green, then removes the shortcut, timer, programs and
+`./uninstall.sh` stands down all stations (shields too), then removes the shortcut, timer, programs and
 wallpapers and resets the wallpaper and accent colour.
 
 ## Credits and licenses
 
+The theme itself (scripts, wallpaper and sound generators) is released under the MIT License,
+see `LICENSE`. The bundled third-party parts keep their own licenses:
+
+- [Blur my Shell](https://github.com/aunetx/blur-my-shell) by Aurélien Hamy (aunetx), version 80,
+  bundled as `share/extensions/blur-my-shell@aunetx.zip` and installed by `install.sh`.
+  GPL-3.0; the full license text is the `LICENSE` file inside the zip. Only the settings in
+  `share/dconf/blur-my-shell.ini` are part of this theme. If you like it, consider
+  [supporting the author](https://ko-fi.com/aunetx).
 - Antonio font: The Antonio Project Authors, SIL Open Font License (`share/fonts/antonio/OFL.txt`)
-- Blur my Shell: Aurélien Hamy (aunetx), GPL-3.0 (license inside the bundled zip)
 - Star Trek and LCARS are trademarks of CBS Studios. This is a personal fan theme; it contains
   no original Star Trek artwork or sound recordings.
