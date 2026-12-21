@@ -6,8 +6,8 @@ set -uo pipefail
 read -r -p "Remove the LCARS theme? [y/N] " a; [[ ${a,,} == y* ]] || { echo "Stopped."; exit 1; }
 
 BIN="$HOME/.local/bin"
-# return to condition green first so dimming, mute, Night Light, DND and power profile are restored
-[[ -x $BIN/lcars ]] && "$BIN/lcars" sound off >/dev/null && "$BIN/lcars" shields down >/dev/null && "$BIN/lcars" condition green >/dev/null
+# stand down all stations first so dimming, mute, Night Light, DND and power profile are restored
+[[ -x $BIN/lcars ]] && "$BIN/lcars" sound off >/dev/null && "$BIN/lcars" shields down >/dev/null && "$BIN/lcars" stand-down >/dev/null
 
 python3 - <<'EOF'
 import subprocess, ast

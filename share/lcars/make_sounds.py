@@ -98,7 +98,7 @@ SOUNDS = {
     "beep-select": lambda: cat(tone(1175, 0.05, 0.3, "soft", 0.003, 0.02), tone(1568, 0.05, 0.3, "soft", 0.003, 0.02),
                                tone(2093, 0.08, 0.3, "soft", 0.003, 0.05)),
     "beep-error": lambda: tone(220, 0.18, 0.35, "square", 0.005, 0.05),
-    # conditions
+    # ship states
     "red-alert": lambda: cat(*[cat(tone(520, 0.55, 0.45, "saw", 0.02, 0.08, freq_end=1180), silence(0.12)) for _ in range(3)]),
     "yellow-alert": lambda: cat(tone(880, 0.25, 0.4, "soft", 0.01, 0.1), tone(660, 0.35, 0.4, "soft", 0.01, 0.2),
                                 silence(0.1), tone(880, 0.25, 0.4, "soft", 0.01, 0.1), tone(660, 0.35, 0.4, "soft", 0.01, 0.2)),
@@ -106,6 +106,11 @@ SOUNDS = {
                         tone(80, 2.2, 0.35, "soft", 0.8, 0.4, freq_end=320),
                         cat(silence(1.4), tone(300, 0.8, 0.25, "sine", 0.05, 0.6, freq_end=1800))),
     "cloak": lambda: mix(shimmer(1.6, 520, 0.3, rising=False), tone(400, 1.6, 0.2, "sine", 0.1, 1.0, freq_end=90)),
+    "impulse": lambda: mix(noise(1.2, 0.2, 0.05, 0.3, 0.3, 0.6),
+                           tone(320, 1.2, 0.3, "soft", 0.05, 0.6, freq_end=110)),
+    "all-stop": lambda: cat(tone(440, 0.2, 0.35, "soft", 0.01, 0.1, freq_end=330),
+                            tone(330, 0.45, 0.35, "soft", 0.01, 0.35, freq_end=165)),
+    "decloak": lambda: mix(shimmer(1.4, 520, 0.3), tone(90, 1.4, 0.2, "sine", 0.6, 0.3, freq_end=400)),
     "night": lambda: cat(tone(784, 0.4, 0.3, "sine", 0.02, 0.3), tone(659, 0.4, 0.3, "sine", 0.02, 0.3),
                          tone(523, 0.9, 0.3, "sine", 0.02, 0.8)),
     "stand-down": lambda: cat(tone(659, 0.15, 0.35, "soft", 0.01, 0.08), tone(784, 0.15, 0.35, "soft", 0.01, 0.08),

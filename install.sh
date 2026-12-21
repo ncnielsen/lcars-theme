@@ -185,8 +185,8 @@ subprocess.run(["gsettings", "set", S, "custom-keybindings", str(paths)], check=
 EOF
 ok "Super+R → lcars-menu"
 
-step "Setting ship condition green"
-"$BIN/lcars" condition green >/dev/null
+step "Standing down all stations (condition green)"
+"$BIN/lcars" stand-down >/dev/null
 [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/lcars/sound" ]] || "$BIN/lcars" sound on >/dev/null
 ok "Condition green"
 

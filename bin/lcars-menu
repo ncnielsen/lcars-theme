@@ -4,7 +4,7 @@
 Up/Down select · Right opens a submenu · Left goes back up · Enter executes · Esc closes.
 Pressing Super+R again while the menu is open closes it.
 Debug: lcars-menu --screenshot FILE.png [PATH...]  renders the menu to a PNG and exits
-(PATH = item indices to descend into, e.g. 1 2 for Tactical ▸ Self-Destruct).
+(PATH = item indices to descend into, e.g. 0 5 for Command ▸ Self-Destruct).
 """
 import os, subprocess, sys, time
 import gi
@@ -64,45 +64,57 @@ def lcars_status():
 
 
 def build_menu(s):
-    cond = s.get("condition", "green")
-
-    def C(key, label, hint):
-        if cond == key and key != "green":
-            hint += "  ·  ACTIVE — select again to stand down"
-        return Item(label, cmd=["toggle", key], hint=hint, mark=(cond == key))
-
+    alert, helm = s.get("alert", "green"), s.get("helm", "impulse")
+    cloak_on, night_on = s.get("cloak") == "on", s.get("night") == "on"
     shields_up = s.get("shields") == "up"
     sound_on = s.get("sound", "on") == "on"
     sd_active = s.get("selfdestruct") == "on"
+
+    def pick(key, cur, normal, label, hint):  # one of a station's settings; the active one is marked
+        if cur == key and key != normal:
+            hint += "  ·  ACTIVE — select again to stand down"
+        return Item(label, cmd=["toggle", key], hint=hint, mark=(cur == key))
+
+    def switch(key, on, label, hint):
+        if on:
+            hint += "  ·  ACTIVE — select again to switch off"
+        return Item(label, cmd=["toggle", key], hint=hint, mark=on)
+
     return Item("MAIN", children=[
-        Item("SHIP CONDITION", hint="Desktop modes: wallpaper, accent colour and ship systems", children=[
-            C("green", "CONDITION GREEN", "Normal operations. Restores everything the other conditions changed."),
-            C("red", "RED ALERT", "Red LCARS wallpaper, pulsing red accent, klaxon."),
-            C("yellow", "YELLOW ALERT", "Amber wallpaper and accent. A milder warning state."),
-            C("warp", "WARP 9", "Blue warp wallpaper and the performance power profile."),
-            C("cloak", "CLOAK", "Grey wallpaper, dimmed screen, sound muted, Do Not Disturb."),
-            C("night", "SHIP'S NIGHT", "Starfield wallpaper, Night Light on, dark style."),
-        ]),
-        Item("TACTICAL", hint="Shields, away team and self-destruct", children=[
-            Item("SHIELDS DOWN" if shields_up else "SHIELDS UP", cmd=["shields", "toggle"], mark=shields_up,
-                 hint=("Turn Do Not Disturb off again." if shields_up
-                       else "Do Not Disturb on, then lock the screen.")),
-            Item("AWAY TEAM", cmd=["away-team"], hint="Transporter effect, mute, suspend. Sound returns on wake-up."),
+        Item("COMMAND", hint="Alert status, Captain's Log and self-destruct", children=[
+            pick("green", alert, "green", "CONDITION GREEN", "Cancel the alert. Other stations keep their settings."),
+            pick("yellow", alert, "green", "YELLOW ALERT", "Amber wallpaper and accent. A milder warning state."),
+            pick("red", alert, "green", "RED ALERT", "Red LCARS wallpaper, pulsing red accent, klaxon."),
+            Item("CAPTAIN'S LOG", cmd=["log"], hint="Write a stardated entry to ~/captains-log.md"),
+            Item("READ CAPTAIN'S LOG", cmd=["log-open"], hint="Open ~/captains-log.md"),
             Item("SELF-DESTRUCT", danger=True, hint="10 second countdown, then power off. Can be aborted.", children=[
                 Item("CODE 0-0-0-DESTRUCT-0", cmd=["self-destruct", "start"], danger=True,
                      hint="Starts the countdown. Shutdown in 10 seconds unless aborted."),
                 Item("ABORT SELF-DESTRUCT", cmd=["self-destruct", "abort"], mark=sd_active,
                      hint="Countdown running!" if sd_active else "Stops a running countdown."),
             ]),
+            Item("ALL STATIONS STAND DOWN", cmd=["stand-down"],
+                 hint="Condition green, full impulse, cloak and ship's night off. Shields stay as they are."),
         ]),
-        Item("OPERATIONS", hint="Log, reports and communications", children=[
-            Item("CAPTAIN'S LOG", cmd=["log"], hint="Write a stardated entry to ~/captains-log.md"),
-            Item("READ CAPTAIN'S LOG", cmd=["log-open"], hint="Open ~/captains-log.md"),
-            Item("DAMAGE REPORT", cmd=["damage-report"], hint="Disk, battery, memory, failed services and updates."),
+        Item("HELM", hint="Speed: the power profile", children=[
+            pick("stop", helm, "impulse", "ALL STOP", "Power-saver profile."),
+            pick("impulse", helm, "impulse", "FULL IMPULSE", "Normal cruising: your own power profile."),
+            pick("warp", helm, "impulse", "WARP 9", "Performance profile and the blue warp wallpaper."),
+        ]),
+        Item("TACTICAL", hint="Shields and cloak", children=[
+            Item("SHIELDS DOWN" if shields_up else "SHIELDS UP", cmd=["shields", "toggle"], mark=shields_up,
+                 hint=("Turn Do Not Disturb off again." if shields_up
+                       else "Do Not Disturb on, then lock the screen.")),
+            switch("cloak", cloak_on, "CLOAK", "Grey wallpaper, dimmed screen, sound muted, Do Not Disturb."),
+        ]),
+        Item("OPERATIONS", hint="Communications, transporter, reports and ship's systems", children=[
             Item("HAIL", cmd=["hail"], hint="Test the hail. From a terminal:  make; hail Build done"),
+            Item("AWAY TEAM", cmd=["away-team"], hint="Transporter effect, mute, suspend. Sound returns on wake-up."),
+            Item("DAMAGE REPORT", cmd=["damage-report"], hint="Disk, battery, memory, failed services and updates."),
+            switch("night", night_on, "SHIP'S NIGHT", "Starfield wallpaper, Night Light on, dark style."),
             Item("UPDATE STARDATE", cmd=["stardate"], hint="Redraw all wallpapers with today's stardate."),
         ]),
-        Item("SETTINGS", hint="Sound effects", children=[
+        Item("COMPUTER", hint="Sound effects", children=[
             Item("SOUND EFFECTS", cmd=["sound", "toggle"], value="ON" if sound_on else "OFF", close=False,
                  hint="Enter switches all LCARS sounds (menu beeps included) on or off."),
         ]),

@@ -61,7 +61,7 @@ dim_restore() { [[ -f $ST/saved-brightness ]] && { set_brightness "$(cat "$ST/sa
 # Do Not Disturb is wanted while cloaked OR shields are up
 update_dnd() {
   local want=0
-  [[ $(get "$ST/condition" green) == cloak || $(get "$ST/shields" down) == up ]] && want=1
+  [[ $(get "$ST/cloak" off) == on || $(get "$ST/shields" down) == up ]] && want=1
   if [[ $want == 1 && ! -f $ST/saved-banners ]]; then
     gsettings get org.gnome.desktop.notifications show-banners > "$ST/saved-banners"
     gs org.gnome.desktop.notifications show-banners false
@@ -91,47 +91,112 @@ night_restore() {
   rm -f "$ST/saved-night"
 }
 
-profile_save()    { command -v powerprofilesctl >/dev/null || return; [[ -f $ST/saved-profile ]] || powerprofilesctl get > "$ST/saved-profile"; powerprofilesctl set performance 2>/dev/null; }
+power_set()       { command -v powerprofilesctl >/dev/null || return 0; [[ -f $ST/saved-profile ]] || powerprofilesctl get > "$ST/saved-profile"; powerprofilesctl set "$1" 2>/dev/null; }
 profile_restore() { [[ -f $ST/saved-profile ]] && { powerprofilesctl set "$(cat "$ST/saved-profile")" 2>/dev/null; rm -f "$ST/saved-profile"; }; }
 
-# ---- ship conditions (exactly one is active) ----
-leave_condition() {
-  case $1 in
-    warp)  profile_restore ;;
-    cloak) dim_restore; mute_restore ;;
-    night) night_restore ;;
+# ---- ship states (combinable) ----
+# Each station keeps its own state; they combine freely. Only the wallpaper and accent colour can
+# show one at a time, so they follow a priority: red > yellow > cloak > warp > night > green.
+ALERTS="green yellow red"; HELMS="stop impulse warp"
+alert_state() { get "$ST/alert" green; }
+helm_state()  { get "$ST/helm" impulse; }
+cloak_state() { get "$ST/cloak" off; }
+night_state() { get "$ST/night" off; }
+
+# convert the single "condition" of older versions into the separate states
+if [[ -f $ST/condition ]]; then
+  case $(cat "$ST/condition") in
+    red|yellow) cp "$ST/condition" "$ST/alert" ;;
+    warp) put "$ST/helm" warp ;;
+    cloak) put "$ST/cloak" on ;;
+    night) put "$ST/night" on ;;
   esac
+  rm -f "$ST/condition"
+fi
+
+apply_look() {
+  if   [[ $(alert_state) == red ]];    then set_look lcars-red-alert red
+  elif [[ $(alert_state) == yellow ]]; then set_look lcars-yellow-alert yellow
+  elif [[ $(cloak_state) == on ]];     then set_look lcars-cloak slate
+  elif [[ $(helm_state) == warp ]];    then set_look lcars-warp blue
+  elif [[ $(night_state) == on ]];     then set_look lcars-night purple
+  else                                      set_look lcars-deep-space orange
+  fi
 }
 
-enter_condition() {
+alert() { # alert green|yellow|red
+  [[ " $ALERTS " == *" $1 "* ]] || { echo "Unknown alert: $1 (use: $ALERTS)" >&2; exit 2; }
+  put "$ST/alert" "$1"; apply_look
   case $1 in
-    green)  set_look lcars-deep-space orange; play stand-down
-            notify "Condition green. All stations stand down." ;;
-    red)    set_look lcars-red-alert red; play red-alert
-            notify "Red alert. All hands to battle stations." critical dialog-warning
+    green)  play stand-down; notify "Condition green. Alert cancelled." ;;
+    yellow) play yellow-alert; notify "Yellow alert. All decks stand by." normal dialog-warning ;;
+    red)    play red-alert; notify "Red alert. All hands to battle stations." critical dialog-warning
             ( for _ in 1 2 3; do sleep 0.35; gs org.gnome.desktop.interface accent-color orange
                                  sleep 0.35; gs org.gnome.desktop.interface accent-color red; done ) & ;;
-    yellow) set_look lcars-yellow-alert yellow; play yellow-alert
-            notify "Yellow alert. All decks stand by." normal dialog-warning ;;
-    warp)   set_look lcars-warp blue; profile_save; play warp
-            notify "Warp 9. Engaged." ;;
-    cloak)  set_look lcars-cloak slate; notify "Cloaking device engaged. Running silent."
-            play cloak wait; dim_save; mute_save ;;
-    night)  set_look lcars-night purple; night_save; play night
-            notify "Ship's night. Gamma shift lighting." ;;
   esac
 }
 
-CONDITIONS="green red yellow warp cloak night"
-condition() { # condition NAME — switch to it
-  local new=$1 cur; cur=$(get "$ST/condition" green)
-  [[ " $CONDITIONS " == *" $new "* ]] || { echo "Unknown condition: $new (use: $CONDITIONS)" >&2; exit 2; }
-  leave_condition "$cur"
-  put "$ST/condition" "$new"
-  update_dnd
-  enter_condition "$new"
+helm() { # helm stop|impulse|warp
+  [[ " $HELMS " == *" $1 "* ]] || { echo "Unknown helm setting: $1 (use: $HELMS)" >&2; exit 2; }
+  put "$ST/helm" "$1"; apply_look
+  case $1 in
+    stop)    power_set power-saver; play all-stop; notify "All stop. Power-saver profile." ;;
+    impulse) profile_restore; play impulse; notify "Full impulse. Your own power profile restored." ;;
+    warp)    power_set performance; play warp; notify "Warp 9. Engaged." ;;
+  esac
 }
-toggle() { [[ $(get "$ST/condition" green) == "$1" ]] && condition green || condition "$1"; }
+
+onoff() { # onoff CURRENT on|off|toggle
+  case ${2:-toggle} in on|off) echo "$2" ;; toggle) [[ $1 == on ]] && echo off || echo on ;;
+    *) echo "Use on, off or toggle" >&2; exit 2 ;; esac
+}
+
+cloak() {
+  local want; want=$(onoff "$(cloak_state)" "${1:-toggle}") || exit 2
+  put "$ST/cloak" "$want"; update_dnd; apply_look
+  if [[ $want == on ]]; then
+    notify "Cloaking device engaged. Running silent."; play cloak wait; dim_save; mute_save
+  else
+    dim_restore; mute_restore; play decloak; notify "Cloak disengaged."
+  fi
+}
+
+night() {
+  local want; want=$(onoff "$(night_state)" "${1:-toggle}") || exit 2
+  put "$ST/night" "$want"; apply_look
+  if [[ $want == on ]]; then night_save; play night; notify "Ship's night. Gamma shift lighting."
+  else night_restore; play computer; notify "Ship's night ended. Standard lighting."; fi
+}
+
+stand_down() { # every station back to normal (shields are left alone)
+  [[ $(cloak_state) == on ]] && { put "$ST/cloak" off; dim_restore; mute_restore; }
+  [[ $(night_state) == on ]] && { put "$ST/night" off; night_restore; }
+  put "$ST/helm" impulse; profile_restore
+  put "$ST/alert" green
+  update_dnd; apply_look
+  play stand-down; notify "Condition green. All stations stand down."
+}
+
+# toggle NAME — switch a state on, or back to normal if it is already on (used by the menu)
+toggle() {
+  case $1 in
+    green)       stand_down ;;
+    red|yellow)  [[ $(alert_state) == "$1" ]] && alert green || alert "$1" ;;
+    warp|stop)   [[ $(helm_state) == "$1" ]] && helm impulse || helm "$1" ;;
+    impulse)     helm impulse ;;
+    cloak)       cloak toggle ;;
+    night)       night toggle ;;
+    *) echo "Unknown state: $1 (use: green red yellow stop impulse warp cloak night)" >&2; exit 2 ;;
+  esac
+}
+
+# condition NAME — switch it on (green stands every station down); kept for older scripts
+condition() {
+  case $1 in
+    green) stand_down ;; red|yellow) alert "$1" ;; stop|impulse|warp) helm "$1" ;;
+    cloak) cloak on ;; night) night on ;; *) toggle "$1" ;;
+  esac
+}
 
 # ---- tactical ----
 shields() {
@@ -162,7 +227,7 @@ away_team() {
     (( now - last > 5 )) && break
     last=$now
   done
-  [[ $was_saved == 0 && $(get "$ST/condition" green) != cloak ]] && mute_restore
+  [[ $was_saved == 0 && $(cloak_state) != on ]] && mute_restore
   play transporter; notify "Away team returned to the ship."
 }
 
@@ -178,7 +243,7 @@ self_destruct() {
       local i
       for i in 10 9 8 7 6 5 4 3 2 1; do
         notify-send -r "$id" -p -a LCARS -u critical -i dialog-error "$TITLE" \
-          "SELF-DESTRUCT IN $i …  (Super+R → Tactical → Self-Destruct → Abort)" >/dev/null
+          "SELF-DESTRUCT IN $i …  (Super+R → Command → Self-Destruct → Abort)" >/dev/null
         play countdown; sleep 1
       done
       rm -f "$pidf"
@@ -233,7 +298,10 @@ hail() { play hail; notify "${*:-Incoming transmission. Channel open.}" normal c
 
 status() {
   local sd=off; [[ -f $ST/self-destruct.pid ]] && kill -0 "$(cat "$ST/self-destruct.pid")" 2>/dev/null && sd=on
-  echo "condition=$(get "$ST/condition" green)"
+  echo "alert=$(alert_state)"
+  echo "helm=$(helm_state)"
+  echo "cloak=$(cloak_state)"
+  echo "night=$(night_state)"
   echo "shields=$(get "$ST/shields" down)"
   echo "sound=$(get "$CF/sound" on)"
   echo "selfdestruct=$sd"
@@ -241,7 +309,12 @@ status() {
 
 case ${1:-} in
   condition)       condition "${2:?condition name}" ;;
-  toggle)          toggle "${2:?condition name}" ;;
+  toggle)          toggle "${2:?state name}" ;;
+  stand-down)      stand_down ;;
+  alert)           alert "${2:?green, yellow or red}" ;;
+  helm)            helm "${2:?stop, impulse or warp}" ;;
+  cloak)           cloak "${2:-toggle}" ;;
+  night)           night "${2:-toggle}" ;;
   shields)         shields "${2:-toggle}" ;;
   away-team)       away_team ;;
   self-destruct)   self_destruct "${2:-start}" ;;
@@ -261,7 +334,13 @@ case ${1:-} in
   *) cat <<EOF
 Usage: lcars COMMAND
   menu                          open the LCARS menu (Super+R)
-  condition|toggle NAME         ship condition: $CONDITIONS
+  alert green|yellow|red        Command: alert status
+  helm stop|impulse|warp        Helm: power-saver, your own profile, performance (+ warp look)
+  cloak [on|off|toggle]         Tactical: dim, mute, Do Not Disturb
+  night [on|off|toggle]         Operations: Night Light and dark style
+  stand-down                    everything above back to normal (condition green)
+  toggle NAME                   switch NAME on, or back to normal if it is on:
+                                green red yellow stop impulse warp cloak night
   shields [up|down|toggle]      Do Not Disturb + lock screen
   away-team                     transporter, mute, suspend
   self-destruct [start|abort]   10 second countdown, then power off

@@ -1,7 +1,7 @@
 # LCARS desktop theme for Ubuntu 26.04
 
 A Star Trek–style LCARS theme for the GNOME desktop on Ubuntu 26.04. **Super+R** opens a
-full-screen LCARS menu for switching ship conditions, tactical systems and operations.
+full-screen LCARS menu laid out like the bridge stations: Command, Helm, Tactical and Operations.
 
 ![The LCARS menu, opened with Super+R](docs/menu.png)
 
@@ -33,39 +33,53 @@ Running the installer again is safe: it updates the theme in place.
 | Esc, Super+R, or clicking elsewhere | close |
 
 ```
-SHIP CONDITION ▸   Condition Green · Red Alert · Yellow Alert · Warp 9 · Cloak · Ship's Night
-TACTICAL ▸         Shields Up/Down · Away Team · Self-Destruct ▸ (Code 0-0-0-destruct-0 · Abort)
-OPERATIONS ▸       Captain's Log · Read Captain's Log · Damage Report · Hail · Update Stardate
-SETTINGS ▸         Sound Effects ON/OFF
+COMMAND ▸      Condition Green · Yellow Alert · Red Alert · Captain's Log · Read Captain's Log
+               · Self-Destruct ▸ (Code 0-0-0-destruct-0 · Abort) · All Stations Stand Down
+HELM ▸         All Stop · Full Impulse · Warp 9
+TACTICAL ▸     Shields Up/Down · Cloak
+OPERATIONS ▸   Hail · Away Team · Damage Report · Ship's Night · Update Stardate
+COMPUTER ▸     Sound Effects ON/OFF
 ```
 
-Exactly one ship condition is active (marked ●). Selecting the active one again returns to
-Condition Green. Leaving a condition restores everything it changed.
+Each station keeps its own state, and states combine: you can be at Red Alert and Warp 9 with
+shields up. Active states are marked ●; selecting an active one again returns that station to
+normal. Turning a state off restores everything it changed. *All Stations Stand Down* returns
+everything except the shields to normal.
 
-| Condition | What it does |
-|---|---|
-| Green | LCARS deep-space wallpaper, orange accent |
-| Red Alert | red wallpaper, klaxon, accent pulses red/orange |
-| Yellow Alert | amber wallpaper and accent |
-| Warp 9 | warp wallpaper, blue accent, *performance* power profile |
-| Cloak | grey wallpaper, screen dimmed to 35 %, sound muted, Do Not Disturb |
-| Ship's Night | starfield wallpaper, purple accent, Night Light on, dark style |
+| Station | State | What it does |
+|---|---|---|
+| Command | Condition Green | no alert (normal) |
+| | Yellow Alert | amber wallpaper and accent |
+| | Red Alert | red wallpaper, klaxon, accent pulses red/orange |
+| Helm | All Stop | *power-saver* power profile |
+| | Full Impulse | your own power profile (normal) |
+| | Warp 9 | *performance* power profile, warp wallpaper, blue accent |
+| Tactical | Shields Up | Do Not Disturb on, then lock the screen; *Shields Down* turns DND off |
+| | Cloak | grey wallpaper, screen dimmed to 35 %, sound muted, Do Not Disturb |
+| Operations | Ship's Night | starfield wallpaper, purple accent, Night Light on, dark style |
 
-**Tactical:** *Shields Up* turns on Do Not Disturb and locks the screen; *Shields Down* turns DND
-off. *Away Team* plays the transporter, mutes and suspends; sound returns on wake-up.
-*Self-Destruct* starts a 10-second countdown that **powers the computer off**. Abort it from
-the same submenu or with `lcars self-destruct abort`.
+The desktop can only show one wallpaper and accent colour at a time, so the most important
+active state decides them: Red Alert, then Yellow Alert, Cloak, Warp 9, Ship's Night, and
+otherwise the green LCARS deep-space look.
 
-**Operations:** *Captain's Log* asks for a line of text and appends it with the stardate to
-`~/captains-log.md`. *Damage Report* shows disk, battery, memory, failed services and pending
-updates. *Hail* sends a notification with a hail whistle.
+**Command:** *Captain's Log* asks for a line of text and appends it with the stardate to
+`~/captains-log.md`. *Self-Destruct* starts a 10-second countdown that **powers the computer off**.
+Abort it from the same submenu or with `lcars self-destruct abort`.
+
+**Operations:** *Hail* sends a notification with a hail whistle. *Away Team* plays the
+transporter, mutes and suspends; sound returns on wake-up. *Damage Report* shows disk, battery,
+memory, failed services and pending updates.
 
 ## Terminal commands
 
 ```
 lcars                       help
-lcars toggle red            any condition: green red yellow warp cloak night
-red-alert [on|off]          shortcuts for the two original modes
+lcars alert red             alert status: green yellow red
+lcars helm warp             helm: stop impulse warp
+lcars cloak on              also off/toggle; same for lcars night and lcars shields up/down
+lcars stand-down            everything except shields back to normal
+lcars toggle NAME           switch NAME on, or back to normal if it is on
+red-alert [on|off]          shortcuts (warp off = full impulse)
 warp [on|off]
 make; hail "Build done"     notify when a long command finishes
 lcars log "text"            Captain's Log entry without the dialog
@@ -76,7 +90,7 @@ LCARS_DRYRUN=1 lcars ...    print lock/suspend/poweroff instead of doing them
 ## Sounds
 
 All sounds are synthesized at install time by `share/lcars/make_sounds.py`. To use your own,
-put files with the same names (`red-alert`, `warp`, `transporter`, `hail`, `beep-move`, …; formats
+put files with the same names (`red-alert`, `warp`, `impulse`, `all-stop`, `decloak`, `transporter`, `hail`, `beep-move`, …; formats
 `.oga .ogg .wav .flac`) into `~/.local/share/lcars/sounds/custom/`. They take priority.
 
 ## What the installer sets up
