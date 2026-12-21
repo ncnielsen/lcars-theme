@@ -4,8 +4,10 @@
 # Usage: ./make-release.sh VERSION [--notes FILE] [--publish]
 #
 #   VERSION        e.g. 1.2 (no leading "v")
-#   --notes FILE   Markdown for the "Changes" part of the release notes.
-#                  Without it, the commit subjects since the last tag are listed.
+#   --notes FILE   Markdown you write for the "Changes" part of the release notes, e.g.
+#                  "- Red Alert now ..." bullets. Without it, the commit subjects since
+#                  the last tag are listed. Untracked files don't block a release, so
+#                  the notes file can sit in the project folder (don't commit it).
 #   --publish      Also commit the README version bump, tag vVERSION, push, and create
 #                  the GitHub release with the zip attached. Without it nothing leaves
 #                  this machine: the zip and the notes are only written to dist/.
@@ -22,14 +24,17 @@ while [[ $# -gt 0 ]]; do
   case $1 in
     --notes)   [[ $# -ge 2 ]] || die "--notes needs a file"; NOTES_FILE=$2; shift 2 ;;
     --publish) PUBLISH=1; shift ;;
-    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)        die "unknown option $1" ;;
     *)         [[ -z $VERSION ]] || die "only one VERSION allowed"; VERSION=$1; shift ;;
   esac
 done
 [[ -n $VERSION ]] || die "usage: $0 VERSION [--notes FILE] [--publish]"
 [[ $VERSION =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "VERSION must look like 1.2 (got '$VERSION')"
-[[ -z $NOTES_FILE || -r $NOTES_FILE ]] || die "cannot read notes file $NOTES_FILE"
+if [[ -n $NOTES_FILE ]]; then
+  [[ -r $NOTES_FILE ]] || die "cannot read notes file $NOTES_FILE (write it first: a few Markdown bullet points)"
+  NOTES_FILE=$(readlink -f "$NOTES_FILE")   # absolute, since we cd below
+fi
 
 cd "$(dirname "$(readlink -f "$0")")"
 TAG="v$VERSION"
@@ -38,7 +43,8 @@ ZIP="dist/$NAME-$VERSION.zip"
 NOTES_OUT="dist/$NAME-$VERSION-notes.md"
 
 # --- checks -----------------------------------------------------------------
-[[ -z $(git status --porcelain) ]] || die "working tree is not clean; commit or stash first"
+[[ -z $(git status --porcelain --untracked-files=no) ]] \
+  || die "uncommitted changes to tracked files; commit or stash first"
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists"
 PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
 PREV_VERSION=${PREV_TAG#v}
