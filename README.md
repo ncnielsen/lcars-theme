@@ -9,9 +9,20 @@ full-screen LCARS menu laid out like the bridge stations: Command, Helm, Tactica
 
 ## Install
 
+With git:
+
 ```bash
 git clone https://github.com/ncnielsen/lcars-theme.git
 cd lcars-theme
+./install.sh
+```
+
+Or from the zip (from gnome-look.org, or *Code → Download ZIP* / a release on GitHub):
+
+```bash
+cd ~/Downloads
+unzip lcars-theme-1.1.zip      # or right-click the zip in Files → Extract
+cd lcars-theme                 # GitHub zips unpack as lcars-theme-main or lcars-theme-1.1
 ./install.sh
 ```
 
