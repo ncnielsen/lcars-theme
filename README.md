@@ -21,8 +21,8 @@ Or from the zip (from gnome-look.org, or *Code → Download ZIP* / a release on 
 
 ```bash
 cd ~/Downloads
-unzip lcars-theme-1.1.zip      # or right-click the zip in Files → Extract
-cd lcars-theme                 # GitHub zips unpack as lcars-theme-main or lcars-theme-1.1
+unzip lcars-theme-1.2.zip      # or right-click the zip in Files → Extract
+cd lcars-theme                 # GitHub zips unpack as lcars-theme-main or lcars-theme-1.2
 ./install.sh
 ```
 
