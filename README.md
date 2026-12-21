@@ -3,6 +3,8 @@
 A Star Trek–style LCARS theme for the GNOME desktop on Ubuntu 26.04. **Super+R** opens a
 full-screen LCARS menu for switching ship conditions, tactical systems and operations.
 
+![The LCARS menu, opened with Super+R](docs/menu.png)
+
 ## Install
 
 ```bash
