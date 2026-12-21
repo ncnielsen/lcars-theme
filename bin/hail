@@ -1,0 +1,3 @@
+#!/bin/bash
+# hail [MESSAGE] — e.g.  make; hail "Build finished"
+exec lcars hail "$@"

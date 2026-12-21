@@ -1,0 +1,3 @@
+#!/bin/bash
+# warp [on|off] — no argument toggles. Wrapper around `lcars`.
+case ${1:-} in on) exec lcars condition warp ;; off) exec lcars condition green ;; *) exec lcars toggle warp ;; esac

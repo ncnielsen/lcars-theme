@@ -1,0 +1,26 @@
+#!/bin/bash
+# Redraws the LCARS wallpapers with today's stardate (SI seconds since J2000.0 / 100000; 1 unit = 1.157 days) and refreshes the desktop.
+set -e
+L="$HOME/.local/share/lcars"; W="$HOME/Pictures/Wallpapers"; mkdir -p "$W"
+SD=$(python3 -c "import time; print(f'{(time.time()-946728000)/1e5:.2f}')")   # SI seconds since J2000.0 / 100000
+render() { # $1 generator  $2 output name
+  python3 -I "$L/$1" "$SD" "$L/$2.svg"
+  python3 -c "
+import sys,gi; gi.require_version('Rsvg','2.0'); gi.require_version('GdkPixbuf','2.0')
+from gi.repository import Rsvg
+Rsvg.Handle.new_from_file(sys.argv[1]).get_pixbuf().savev(sys.argv[2],'png',[],[])" "$L/$2.svg" "$W/.$2.tmp.png" 2>/dev/null
+  mv -f "$W/.$2.tmp.png" "$W/$2.png"
+}
+render wall_normal.py lcars-deep-space
+render wall_red.py    lcars-red-alert
+render wall_warp.py   lcars-warp
+render wall_yellow.py lcars-yellow-alert
+render wall_cloak.py  lcars-cloak
+render wall_night.py  lcars-night
+# re-apply whichever is active so GNOME picks up the new image
+cur=$(gsettings get org.gnome.desktop.background picture-uri-dark | tr -d "'")
+if [[ $cur == *lcars-* ]]; then
+  for k in picture-uri picture-uri-dark; do gsettings set org.gnome.desktop.background $k "file:///dev/null"; gsettings set org.gnome.desktop.background $k "$cur"; done
+  gsettings set org.gnome.desktop.screensaver picture-uri "$cur"
+fi
+echo "Stardate $SD"

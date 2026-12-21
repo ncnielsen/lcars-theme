@@ -1,0 +1,277 @@
+#!/bin/bash
+# lcars — LCARS desktop control. Run with no arguments for help.
+# Set LCARS_DRYRUN=1 to print lock/suspend/poweroff instead of doing them.
+set -u
+W="$HOME/Pictures/Wallpapers"
+L="$HOME/.local/share/lcars"
+SND="$L/sounds"
+ST="${XDG_STATE_HOME:-$HOME/.local/state}/lcars"
+CF="${XDG_CONFIG_HOME:-$HOME/.config}/lcars"
+LOG="$HOME/captains-log.md"
+TITLE="Library Computer Access/Retrieval System"
+mkdir -p "$ST" "$CF"
+
+get()  { cat "$1" 2>/dev/null || echo "$2"; }   # get FILE DEFAULT
+put()  { echo "$2" > "$1"; }
+act()  { if [[ ${LCARS_DRYRUN:-0} == 1 ]]; then echo "[dry-run] $*"; else "$@"; fi; }
+gs()   { gsettings set "$@" 2>/dev/null; }
+sound_on() { [[ $(get "$CF/sound" on) == on ]]; }
+
+play() { # play NAME [wait]
+  sound_on || return 0
+  local f
+  for f in "$SND/custom/$1".{oga,ogg,wav,flac} "$SND/$1.wav"; do
+    if [[ -f $f ]]; then
+      if [[ ${2:-} == wait ]]; then pw-play "$f" >/dev/null 2>&1; else (pw-play "$f" >/dev/null 2>&1 &); fi
+      return 0
+    fi
+  done
+}
+
+notify() { # notify MESSAGE [urgency] [icon]
+  command -v notify-send >/dev/null && notify-send -a LCARS -u "${2:-normal}" -i "${3:-dialog-information}" "$TITLE" "$1"
+  echo "$1"
+}
+
+stardate() { python3 -c "import time; print(f'{(time.time()-946728000)/1e5:.2f}')"; }
+
+set_look() { # set_look WALLPAPER ACCENT
+  local img="$W/$1.png" k
+  [[ -f $img ]] || img="$W/lcars-deep-space.png"
+  for k in picture-uri picture-uri-dark; do gs org.gnome.desktop.background $k "file://$img"; done
+  gs org.gnome.desktop.screensaver picture-uri "file://$img"
+  gs org.gnome.desktop.interface accent-color "$2"
+}
+
+# ---- reversible side effects: save the user's value once, restore it later ----
+mute_save()    { [[ -f $ST/saved-mute ]] || { wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && put "$ST/saved-mute" 1 || put "$ST/saved-mute" 0; }; wpctl set-mute @DEFAULT_AUDIO_SINK@ 1; }
+mute_restore() { [[ -f $ST/saved-mute ]] && { wpctl set-mute @DEFAULT_AUDIO_SINK@ "$(cat "$ST/saved-mute")"; rm -f "$ST/saved-mute"; }; }
+
+backlight() { ls /sys/class/backlight 2>/dev/null | head -1; }
+set_brightness() { local d; d=$(backlight); [[ -n $d ]] && gdbus call --system --dest org.freedesktop.login1 \
+  --object-path /org/freedesktop/login1/session/auto --method org.freedesktop.login1.Session.SetBrightness \
+  backlight "$d" "$1" >/dev/null 2>&1; }
+dim_save() {
+  local d; d=$(backlight); [[ -z $d ]] && return
+  [[ -f $ST/saved-brightness ]] || cat "/sys/class/backlight/$d/brightness" > "$ST/saved-brightness"
+  set_brightness $(( $(cat "/sys/class/backlight/$d/max_brightness") * 35 / 100 ))
+}
+dim_restore() { [[ -f $ST/saved-brightness ]] && { set_brightness "$(cat "$ST/saved-brightness")"; rm -f "$ST/saved-brightness"; }; }
+
+# Do Not Disturb is wanted while cloaked OR shields are up
+update_dnd() {
+  local want=0
+  [[ $(get "$ST/condition" green) == cloak || $(get "$ST/shields" down) == up ]] && want=1
+  if [[ $want == 1 && ! -f $ST/saved-banners ]]; then
+    gsettings get org.gnome.desktop.notifications show-banners > "$ST/saved-banners"
+    gs org.gnome.desktop.notifications show-banners false
+  elif [[ $want == 0 && -f $ST/saved-banners ]]; then
+    gs org.gnome.desktop.notifications show-banners "$(cat "$ST/saved-banners")"; rm -f "$ST/saved-banners"
+  fi
+}
+
+NL=org.gnome.settings-daemon.plugins.color
+night_save() {
+  [[ -f $ST/saved-night ]] || {
+    printf '%s\n' "$(gsettings get $NL night-light-enabled)" "$(gsettings get $NL night-light-schedule-automatic)" \
+      "$(gsettings get $NL night-light-schedule-from)" "$(gsettings get $NL night-light-schedule-to)" \
+      "$(gsettings get org.gnome.desktop.interface color-scheme)" > "$ST/saved-night"; }
+  gs $NL night-light-schedule-automatic false
+  gs $NL night-light-schedule-from 12.0     # from noon to 11:59, i.e. always on
+  gs $NL night-light-schedule-to 11.99
+  gs $NL night-light-enabled true
+  gs org.gnome.desktop.interface color-scheme prefer-dark
+}
+night_restore() {
+  [[ -f $ST/saved-night ]] || return
+  local v; mapfile -t v < "$ST/saved-night"
+  gs $NL night-light-schedule-automatic "${v[1]}"; gs $NL night-light-schedule-from "${v[2]}"
+  gs $NL night-light-schedule-to "${v[3]}";        gs $NL night-light-enabled "${v[0]}"
+  gs org.gnome.desktop.interface color-scheme "${v[4]}"
+  rm -f "$ST/saved-night"
+}
+
+profile_save()    { command -v powerprofilesctl >/dev/null || return; [[ -f $ST/saved-profile ]] || powerprofilesctl get > "$ST/saved-profile"; powerprofilesctl set performance 2>/dev/null; }
+profile_restore() { [[ -f $ST/saved-profile ]] && { powerprofilesctl set "$(cat "$ST/saved-profile")" 2>/dev/null; rm -f "$ST/saved-profile"; }; }
+
+# ---- ship conditions (exactly one is active) ----
+leave_condition() {
+  case $1 in
+    warp)  profile_restore ;;
+    cloak) dim_restore; mute_restore ;;
+    night) night_restore ;;
+  esac
+}
+
+enter_condition() {
+  case $1 in
+    green)  set_look lcars-deep-space orange; play stand-down
+            notify "Condition green. All stations stand down." ;;
+    red)    set_look lcars-red-alert red; play red-alert
+            notify "Red alert. All hands to battle stations." critical dialog-warning
+            ( for _ in 1 2 3; do sleep 0.35; gs org.gnome.desktop.interface accent-color orange
+                                 sleep 0.35; gs org.gnome.desktop.interface accent-color red; done ) & ;;
+    yellow) set_look lcars-yellow-alert yellow; play yellow-alert
+            notify "Yellow alert. All decks stand by." normal dialog-warning ;;
+    warp)   set_look lcars-warp blue; profile_save; play warp
+            notify "Warp 9. Engaged." ;;
+    cloak)  set_look lcars-cloak slate; notify "Cloaking device engaged. Running silent."
+            play cloak wait; dim_save; mute_save ;;
+    night)  set_look lcars-night purple; night_save; play night
+            notify "Ship's night. Gamma shift lighting." ;;
+  esac
+}
+
+CONDITIONS="green red yellow warp cloak night"
+condition() { # condition NAME — switch to it
+  local new=$1 cur; cur=$(get "$ST/condition" green)
+  [[ " $CONDITIONS " == *" $new "* ]] || { echo "Unknown condition: $new (use: $CONDITIONS)" >&2; exit 2; }
+  leave_condition "$cur"
+  put "$ST/condition" "$new"
+  update_dnd
+  enter_condition "$new"
+}
+toggle() { [[ $(get "$ST/condition" green) == "$1" ]] && condition green || condition "$1"; }
+
+# ---- tactical ----
+shields() {
+  local cur; cur=$(get "$ST/shields" down); local want=${1:-toggle}
+  [[ $want == toggle ]] && { [[ $cur == up ]] && want=down || want=up; }
+  if [[ $want == up ]]; then
+    play shields-up; notify "Shields up."
+    put "$ST/shields" up; sleep 1.2; update_dnd
+    act loginctl lock-session
+  else
+    put "$ST/shields" down; update_dnd
+    play shields-down; notify "Shields down."
+  fi
+}
+
+away_team() {
+  notify "Energize. Away team beaming down."
+  play transporter wait
+  [[ -f $ST/saved-mute ]] && local was_saved=1 || local was_saved=0
+  mute_save
+  local before; before=$(date +%s)
+  act systemctl suspend
+  # Wait for the wake-up: the wall clock jumps forward while the machine sleeps.
+  local last=$before now
+  local tries=120; [[ ${LCARS_DRYRUN:-0} == 1 ]] && tries=2
+  for _ in $(seq $tries); do
+    sleep 1; now=$(date +%s)
+    (( now - last > 5 )) && break
+    last=$now
+  done
+  [[ $was_saved == 0 && $(get "$ST/condition" green) != cloak ]] && mute_restore
+  play transporter; notify "Away team returned to the ship."
+}
+
+self_destruct() {
+  local pidf="$ST/self-destruct.pid"
+  case ${1:-start} in
+    start)
+      if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then notify "Self-destruct already in progress."; return; fi
+      echo $$ > "$pidf"
+      trap "rm -f '$pidf'" EXIT
+      play destruct
+      local id; id=$(notify-send -p -a LCARS -u critical -i dialog-error "$TITLE" "Auto-destruct sequence activated. Shutdown in 10 seconds.")
+      local i
+      for i in 10 9 8 7 6 5 4 3 2 1; do
+        notify-send -r "$id" -p -a LCARS -u critical -i dialog-error "$TITLE" \
+          "SELF-DESTRUCT IN $i …  (Super+R → Tactical → Self-Destruct → Abort)" >/dev/null
+        play countdown; sleep 1
+      done
+      rm -f "$pidf"
+      act systemctl poweroff ;;
+    abort)
+      if [[ -f $pidf ]] && kill "$(cat "$pidf")" 2>/dev/null; then
+        rm -f "$pidf"; play abort; notify "Self-destruct aborted."
+      else
+        notify "No self-destruct sequence is active."
+      fi ;;
+  esac
+}
+
+# ---- operations ----
+captains_log() {
+  local sd text; sd=$(stardate)
+  if [[ $# -gt 0 ]]; then text="$*"
+  else
+    play computer
+    text=$(zenity --entry --title="Captain's Log" --width=520 --text="Captain's log, stardate $sd:" 2>/dev/null) || return 0
+  fi
+  [[ -z $text ]] && return 0
+  [[ -f $LOG ]] || printf "# Captain's Log\n" > "$LOG"
+  printf '\n## Stardate %s — %s\n\n%s\n' "$sd" "$(date '+%Y-%m-%d %H:%M')" "$text" >> "$LOG"
+  play computer; notify "Log entry recorded. Stardate $sd."
+}
+
+damage_report() {
+  local lines=() bad=0 pct
+  pct=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+  lines+=("Hull (disk /): ${pct}% used, $(df -h --output=avail / | tail -1 | tr -d ' ') free"); (( pct >= 90 )) && bad=1
+  local b
+  for b in /sys/class/power_supply/BAT*; do
+    [[ -d $b ]] && lines+=("Power cells: $(cat "$b/capacity")% ($(cat "$b/status"))")
+  done
+  lines+=("Memory: $(free -h | awk '/^Mem:/{print $3" used of "$2}')")
+  local fs fu; fs=$(systemctl --failed --no-legend 2>/dev/null | wc -l); fu=$(systemctl --user --failed --no-legend 2>/dev/null | wc -l)
+  lines+=("Failed systems: $fs system, $fu user"); (( fs + fu > 0 )) && bad=1
+  if [[ -x /usr/lib/update-notifier/apt-check ]]; then
+    local u; u=$(/usr/lib/update-notifier/apt-check 2>&1)
+    lines+=("Pending refits: ${u%%;*} updates (${u##*;} security)")
+  fi
+  local msg; msg=$(printf '%s\n' "${lines[@]}")
+  play report
+  if (( bad )); then notify "DAMAGE REPORT — attention required
+$msg" critical dialog-warning
+  else notify "DAMAGE REPORT — all systems nominal
+$msg"; fi
+}
+
+hail() { play hail; notify "${*:-Incoming transmission. Channel open.}" normal call-start; }
+
+status() {
+  local sd=off; [[ -f $ST/self-destruct.pid ]] && kill -0 "$(cat "$ST/self-destruct.pid")" 2>/dev/null && sd=on
+  echo "condition=$(get "$ST/condition" green)"
+  echo "shields=$(get "$ST/shields" down)"
+  echo "sound=$(get "$CF/sound" on)"
+  echo "selfdestruct=$sd"
+}
+
+case ${1:-} in
+  condition)       condition "${2:?condition name}" ;;
+  toggle)          toggle "${2:?condition name}" ;;
+  shields)         shields "${2:-toggle}" ;;
+  away-team)       away_team ;;
+  self-destruct)   self_destruct "${2:-start}" ;;
+  log)             shift; captains_log "$@" ;;
+  log-open)        [[ -f $LOG ]] || printf "# Captain's Log\n" > "$LOG"; xdg-open "$LOG" >/dev/null 2>&1 & ;;
+  damage-report)   damage_report ;;
+  hail)            shift; hail "$@" ;;
+  stardate)        "$HOME/.local/bin/lcars-stardate" ;;
+  sound)           case ${2:-toggle} in
+                     on|off) put "$CF/sound" "$2" ;;
+                     toggle) [[ $(get "$CF/sound" on) == on ]] && put "$CF/sound" off || put "$CF/sound" on ;;
+                   esac
+                   play beep-select; echo "Sound effects: $(get "$CF/sound" on)" ;;
+  play)            play "${2:?sound name}" ;;
+  status)          status ;;
+  menu)            exec "$HOME/.local/bin/lcars-menu" ;;
+  *) cat <<EOF
+Usage: lcars COMMAND
+  menu                          open the LCARS menu (Super+R)
+  condition|toggle NAME         ship condition: $CONDITIONS
+  shields [up|down|toggle]      Do Not Disturb + lock screen
+  away-team                     transporter, mute, suspend
+  self-destruct [start|abort]   10 second countdown, then power off
+  log [TEXT]                    add a Captain's Log entry (~/captains-log.md)
+  log-open                      open the Captain's Log
+  damage-report                 disk, battery, memory, failed services, updates
+  hail [MESSAGE]                notification + hail sound (e.g. make; hail Build done)
+  stardate                      redraw the wallpapers with today's stardate
+  sound [on|off|toggle]         sound effects setting
+  status                        print current state
+EOF
+     [[ -n ${1:-} ]] && exit 2 ;;
+esac

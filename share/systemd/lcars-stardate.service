@@ -1,0 +1,7 @@
+[Unit]
+Description=Update LCARS wallpaper stardate
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/lcars-stardate
