@@ -68,6 +68,7 @@ def build_menu(s):
     cloak_on, night_on = s.get("cloak") == "on", s.get("night") == "on"
     shields_up = s.get("shields") == "up"
     sound_on = s.get("sound", "on") == "on"
+    messages_on = s.get("messages", "on") == "on"
     sd_active = s.get("selfdestruct") == "on"
 
     def pick(key, cur, normal, label, hint):  # one of a station's settings; the active one is marked
@@ -104,19 +105,22 @@ def build_menu(s):
         Item("TACTICAL", hint="Shields and cloak", children=[
             Item("SHIELDS DOWN" if shields_up else "SHIELDS UP", cmd=["shields", "toggle"], mark=shields_up,
                  hint=("Turn Do Not Disturb off again." if shields_up
-                       else "Do Not Disturb on, then lock the screen.")),
+                       else "Turn Do Not Disturb on.")),
             switch("cloak", cloak_on, "CLOAK", "Grey wallpaper, dimmed screen, sound muted, Do Not Disturb."),
         ]),
         Item("OPERATIONS", hint="Communications, transporter, reports and ship's systems", children=[
             Item("HAIL", cmd=["hail"], hint="Test the hail. From a terminal:  make; hail Build done"),
-            Item("AWAY TEAM", cmd=["away-team"], hint="Transporter effect, mute, suspend. Sound returns on wake-up."),
+            Item("AWAY TEAM", cmd=["away-team"], hint="Transporter effect, mute, suspend (no lock screen). Sound returns on wake-up."),
             Item("DAMAGE REPORT", cmd=["damage-report"], hint="Disk, battery, memory, failed services and updates."),
             switch("night", night_on, "SHIP'S NIGHT", "Starfield wallpaper, Night Light on, dark style."),
             Item("UPDATE STARDATE", cmd=["stardate"], hint="Redraw all wallpapers with today's stardate."),
         ]),
-        Item("COMPUTER", hint="Sound effects", children=[
+        Item("COMPUTER", hint="Sound effects and messages", children=[
             Item("SOUND EFFECTS", cmd=["sound", "toggle"], value="ON" if sound_on else "OFF", close=False,
                  hint="Enter switches all LCARS sounds (menu beeps included) on or off."),
+            Item("LCARS MESSAGES", cmd=["messages", "toggle"], value="ON" if messages_on else "OFF", close=False,
+                 hint="Enter switches the status notifications on or off. "
+                      "Hail, damage report and self-destruct are always shown."),
         ]),
         Item("CLOSE", cmd=[], hint="Close the menu (Esc also works)."),
     ])

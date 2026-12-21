@@ -1,6 +1,6 @@
 #!/bin/bash
 # lcars — LCARS desktop control. Run with no arguments for help.
-# Set LCARS_DRYRUN=1 to print lock/suspend/poweroff instead of doing them.
+# Set LCARS_DRYRUN=1 to print suspend/poweroff instead of doing them.
 set -u
 W="$HOME/Pictures/Wallpapers"
 L="$HOME/.local/share/lcars"
@@ -16,6 +16,7 @@ put()  { echo "$2" > "$1"; }
 act()  { if [[ ${LCARS_DRYRUN:-0} == 1 ]]; then echo "[dry-run] $*"; else "$@"; fi; }
 gs()   { gsettings set "$@" 2>/dev/null; }
 sound_on() { [[ $(get "$CF/sound" on) == on ]]; }
+messages_on() { [[ $(get "$CF/messages" on) == on ]]; }
 
 play() { # play NAME [wait]
   sound_on || return 0
@@ -28,9 +29,13 @@ play() { # play NAME [wait]
   done
 }
 
-notify() { # notify MESSAGE [urgency] [icon]
+announce() { # announce MESSAGE [urgency] [icon] — always shown (hail, damage report, self-destruct)
   command -v notify-send >/dev/null && notify-send -a LCARS -u "${2:-normal}" -i "${3:-dialog-information}" "$TITLE" "$1"
   echo "$1"
+}
+
+notify() { # notify MESSAGE [urgency] [icon] — status message, shown only when LCARS messages are on
+  if messages_on; then announce "$@"; else echo "$1"; fi
 }
 
 stardate() { python3 -c "import time; print(f'{(time.time()-946728000)/1e5:.2f}')"; }
@@ -45,6 +50,12 @@ set_look() { # set_look WALLPAPER ACCENT
 
 # ---- reversible side effects: save the user's value once, restore it later ----
 mute_save()    { [[ -f $ST/saved-mute ]] || { wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -q MUTED && put "$ST/saved-mute" 1 || put "$ST/saved-mute" 0; }; wpctl set-mute @DEFAULT_AUDIO_SINK@ 1; }
+SS=org.gnome.desktop.screensaver
+# keep the screen from locking when the machine suspends (Away Team)
+nolock_save()    { [[ -f $ST/saved-lock ]] || printf '%s\n' "$(gsettings get $SS lock-enabled)" "$(gsettings get $SS ubuntu-lock-on-suspend)" > "$ST/saved-lock"
+                   gs $SS lock-enabled false; gs $SS ubuntu-lock-on-suspend false; }
+nolock_restore() { [[ -f $ST/saved-lock ]] || return; local v; mapfile -t v < "$ST/saved-lock"
+                   gs $SS lock-enabled "${v[0]}"; gs $SS ubuntu-lock-on-suspend "${v[1]}"; rm -f "$ST/saved-lock"; }
 mute_restore() { [[ -f $ST/saved-mute ]] && { wpctl set-mute @DEFAULT_AUDIO_SINK@ "$(cat "$ST/saved-mute")"; rm -f "$ST/saved-mute"; }; }
 
 backlight() { ls /sys/class/backlight 2>/dev/null | head -1; }
@@ -173,7 +184,7 @@ stand_down() { # every station back to normal (shields are left alone)
   [[ $(night_state) == on ]] && { put "$ST/night" off; night_restore; }
   put "$ST/helm" impulse; profile_restore
   put "$ST/alert" green
-  update_dnd; apply_look
+  nolock_restore; update_dnd; apply_look
   play stand-down; notify "Condition green. All stations stand down."
 }
 
@@ -204,8 +215,7 @@ shields() {
   [[ $want == toggle ]] && { [[ $cur == up ]] && want=down || want=up; }
   if [[ $want == up ]]; then
     play shields-up; notify "Shields up."
-    put "$ST/shields" up; sleep 1.2; update_dnd
-    act loginctl lock-session
+    put "$ST/shields" up; update_dnd
   else
     put "$ST/shields" down; update_dnd
     play shields-down; notify "Shields down."
@@ -216,7 +226,7 @@ away_team() {
   notify "Energize. Away team beaming down."
   play transporter wait
   [[ -f $ST/saved-mute ]] && local was_saved=1 || local was_saved=0
-  mute_save
+  mute_save; nolock_save
   local before; before=$(date +%s)
   act systemctl suspend
   # Wait for the wake-up: the wall clock jumps forward while the machine sleeps.
@@ -228,6 +238,7 @@ away_team() {
     last=$now
   done
   [[ $was_saved == 0 && $(cloak_state) != on ]] && mute_restore
+  nolock_restore
   play transporter; notify "Away team returned to the ship."
 }
 
@@ -235,7 +246,7 @@ self_destruct() {
   local pidf="$ST/self-destruct.pid"
   case ${1:-start} in
     start)
-      if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then notify "Self-destruct already in progress."; return; fi
+      if [[ -f $pidf ]] && kill -0 "$(cat "$pidf")" 2>/dev/null; then announce "Self-destruct already in progress."; return; fi
       echo $$ > "$pidf"
       trap "rm -f '$pidf'" EXIT
       play destruct
@@ -250,7 +261,7 @@ self_destruct() {
       act systemctl poweroff ;;
     abort)
       if [[ -f $pidf ]] && kill "$(cat "$pidf")" 2>/dev/null; then
-        rm -f "$pidf"; play abort; notify "Self-destruct aborted."
+        rm -f "$pidf"; play abort; announce "Self-destruct aborted."
       else
         notify "No self-destruct sequence is active."
       fi ;;
@@ -288,13 +299,13 @@ damage_report() {
   fi
   local msg; msg=$(printf '%s\n' "${lines[@]}")
   play report
-  if (( bad )); then notify "DAMAGE REPORT — attention required
+  if (( bad )); then announce "DAMAGE REPORT — attention required
 $msg" critical dialog-warning
-  else notify "DAMAGE REPORT — all systems nominal
+  else announce "DAMAGE REPORT — all systems nominal
 $msg"; fi
 }
 
-hail() { play hail; notify "${*:-Incoming transmission. Channel open.}" normal call-start; }
+hail() { play hail; announce "${*:-Incoming transmission. Channel open.}" normal call-start; }
 
 status() {
   local sd=off; [[ -f $ST/self-destruct.pid ]] && kill -0 "$(cat "$ST/self-destruct.pid")" 2>/dev/null && sd=on
@@ -304,6 +315,7 @@ status() {
   echo "night=$(night_state)"
   echo "shields=$(get "$ST/shields" down)"
   echo "sound=$(get "$CF/sound" on)"
+  echo "messages=$(get "$CF/messages" on)"
   echo "selfdestruct=$sd"
 }
 
@@ -328,6 +340,11 @@ case ${1:-} in
                      toggle) [[ $(get "$CF/sound" on) == on ]] && put "$CF/sound" off || put "$CF/sound" on ;;
                    esac
                    play beep-select; echo "Sound effects: $(get "$CF/sound" on)" ;;
+  messages)        case ${2:-toggle} in
+                     on|off) put "$CF/messages" "$2" ;;
+                     toggle) messages_on && put "$CF/messages" off || put "$CF/messages" on ;;
+                   esac
+                   play beep-select; echo "LCARS messages: $(get "$CF/messages" on)" ;;
   play)            play "${2:?sound name}" ;;
   status)          status ;;
   menu)            exec "$HOME/.local/bin/lcars-menu" ;;
@@ -341,7 +358,7 @@ Usage: lcars COMMAND
   stand-down                    everything above back to normal (condition green)
   toggle NAME                   switch NAME on, or back to normal if it is on:
                                 green red yellow stop impulse warp cloak night
-  shields [up|down|toggle]      Do Not Disturb + lock screen
+  shields [up|down|toggle]      Do Not Disturb on/off
   away-team                     transporter, mute, suspend
   self-destruct [start|abort]   10 second countdown, then power off
   log [TEXT]                    add a Captain's Log entry (~/captains-log.md)
@@ -350,6 +367,8 @@ Usage: lcars COMMAND
   hail [MESSAGE]                notification + hail sound (e.g. make; hail Build done)
   stardate                      redraw the wallpapers with today's stardate
   sound [on|off|toggle]         sound effects setting
+  messages [on|off|toggle]      LCARS status notifications (hail, damage report and
+                                self-destruct are always shown)
   status                        print current state
 EOF
      [[ -n ${1:-} ]] && exit 2 ;;

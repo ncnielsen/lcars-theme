@@ -38,7 +38,7 @@ COMMAND ▸      Condition Green · Yellow Alert · Red Alert · Captain's Log �
 HELM ▸         All Stop · Full Impulse · Warp 9
 TACTICAL ▸     Shields Up/Down · Cloak
 OPERATIONS ▸   Hail · Away Team · Damage Report · Ship's Night · Update Stardate
-COMPUTER ▸     Sound Effects ON/OFF
+COMPUTER ▸     Sound Effects ON/OFF · LCARS Messages ON/OFF
 ```
 
 Each station keeps its own state, and states combine: you can be at Red Alert and Warp 9 with
@@ -54,7 +54,7 @@ everything except the shields to normal.
 | Helm | All Stop | *power-saver* power profile |
 | | Full Impulse | your own power profile (normal) |
 | | Warp 9 | *performance* power profile, warp wallpaper, blue accent |
-| Tactical | Shields Up | Do Not Disturb on, then lock the screen; *Shields Down* turns DND off |
+| Tactical | Shields Up | Do Not Disturb on; *Shields Down* turns it off |
 | | Cloak | grey wallpaper, screen dimmed to 35 %, sound muted, Do Not Disturb |
 | Operations | Ship's Night | starfield wallpaper, purple accent, Night Light on, dark style |
 
@@ -67,7 +67,7 @@ otherwise the green LCARS deep-space look.
 Abort it from the same submenu or with `lcars self-destruct abort`.
 
 **Operations:** *Hail* sends a notification with a hail whistle. *Away Team* plays the
-transporter, mutes and suspends; sound returns on wake-up. *Damage Report* shows disk, battery,
+transporter, mutes and suspends without locking the screen; sound returns on wake-up. *Damage Report* shows disk, battery,
 memory, failed services and pending updates.
 
 ## Terminal commands
@@ -84,7 +84,8 @@ warp [on|off]
 make; hail "Build done"     notify when a long command finishes
 lcars log "text"            Captain's Log entry without the dialog
 lcars sound off             sound effects off (same as the menu setting)
-LCARS_DRYRUN=1 lcars ...    print lock/suspend/poweroff instead of doing them
+lcars messages off          status notifications off (same as the menu setting)
+LCARS_DRYRUN=1 lcars ...    print suspend/poweroff instead of doing them
 ```
 
 ## Sounds
